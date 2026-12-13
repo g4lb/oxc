@@ -669,6 +669,10 @@ fn no_inline_annotation() {
     test_same_smallest("function f() { return work() } use(/* @__NOINLINE__ */ f())");
     test_same_smallest("let f = () => work(); use(/* #__NOINLINE__ */ f())");
     test_smallest(
+        "function f() { return 42 } use(/* @__NOINLINE__ */ ((f())))",
+        "function f() { return 42 } use(/* @__NOINLINE__ */ f())",
+    );
+    test_smallest(
         "function f(x) { return x } function g() { return 1 } use(/*#__NOINLINE__*/ f(g()))",
         "function f(x) { return x } use(/*#__NOINLINE__*/ f(1))",
     );

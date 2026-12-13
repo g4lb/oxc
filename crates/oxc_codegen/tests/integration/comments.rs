@@ -1179,6 +1179,11 @@ fn test_no_inline_annotations() {
         options.clone(),
     );
     crate::tester::test_options(
+        "use(/* #__NOINLINE__ */ ((f())));",
+        "use(/* #__NOINLINE__ */f());",
+        options.clone(),
+    );
+    crate::tester::test_options(
         "x / /*#__NOINLINE__*/ f();",
         "x/ /*#__NOINLINE__*/f();",
         options.clone(),

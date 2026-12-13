@@ -336,9 +336,32 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
+    fn leading_no_inline_comment(&self, start: u32) -> Option<usize> {
+        self.lexer
+            .trivia_builder
+            .comments
+            .iter()
+            .enumerate()
+            .rev()
+            .take_while(|(_, comment)| comment.attached_to == start)
+            .find_map(|(index, comment)| comment.is_no_inline_annotation().then_some(index))
+    }
+
+    // In `(f())` the annotation must survive stripping parentheses. In `(f())()`
+    // the opening parenthesis already starts the outer call.
+    fn retarget_no_inline_comment(&mut self, index: Option<usize>, expr: &Expression<'a>) {
+        if let Some(index) = index
+            && !self.at(Kind::LParen)
+            && let Expression::CallExpression(call) = expr.without_parentheses()
+        {
+            self.lexer.trivia_builder.comments[index].attached_to = call.span.start;
+        }
+    }
+
     fn parse_parenthesized_expression(&mut self) -> Expression<'a> {
         let start = self.cur_start();
         let opening_span = self.cur_token().span();
+        let no_inline = self.leading_no_inline_comment(start);
         // Capture annotation flags before bumping `(` since bump resets them
         let no_side_effects_comments =
             self.lexer.trivia_builder.previous_token_no_side_effects_comments();
@@ -380,6 +403,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             return self.fatal_error(error);
         };
         self.expect(Kind::RParen);
+
+        self.retarget_no_inline_comment(no_inline, &expression);
 
         match &mut expression {
             Expression::ArrowFunctionExpression(arrow_expr) => {
@@ -1731,12 +1756,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     Kind::LParen => {
                         let pure_comments =
                             self.lexer.trivia_builder.previous_token_pure_comments();
+                        let no_inline = self.leading_no_inline_comment(start);
                         let (expression, is_arrow) = self
                             .parse_parenthesized_expression_or_arrow_function(
                                 allow_return_type_in_arrow_function,
                                 no_side_effects_comments,
                             );
                         if !is_arrow {
+                            self.retarget_no_inline_comment(no_inline, &expression);
                             break 'parse_lhs self.parse_cover_expression_rest(
                                 start,
                                 expression,
