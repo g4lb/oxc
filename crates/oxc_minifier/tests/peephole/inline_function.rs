@@ -663,3 +663,14 @@ fn many_candidates_map_lookup_and_partial_placement() {
          export default f8;",
     );
 }
+
+#[test]
+fn no_inline_annotation() {
+    test_same_smallest("function f() { return work() } use(/* @__NOINLINE__ */ f())");
+    test_same_smallest("let f = () => work(); use(/* #__NOINLINE__ */ f())");
+    test_smallest(
+        "function f(x) { return x } function g() { return 1 } use(/*#__NOINLINE__*/ f(g()))",
+        "function f(x) { return x } use(/*#__NOINLINE__*/ f(1))",
+    );
+    test_same_smallest("function f() { work() } // @__NOINLINE__\nf()");
+}

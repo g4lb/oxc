@@ -1653,6 +1653,7 @@ impl GenExpr for CallExpression<'_> {
         }
 
         p.wrap(wrap, |p| {
+            p.print_no_inline_annotation(self.span.start);
             if pure {
                 p.add_source_mapping(self.span);
                 p.print_annotation_comment(self.span.start, AnnotationKind::Pure, false);

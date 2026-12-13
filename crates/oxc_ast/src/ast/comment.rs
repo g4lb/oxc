@@ -121,6 +121,25 @@ pub enum CommentContent {
     /// `/* @__KEY__ */` or `/* #__KEY__ */`
     /// <https://esbuild.github.io/api/#mangle-key>
     PropertyKey = 13,
+
+    /// Prevents inlining the following call, e.g. `/* @__NOINLINE__ */ f()`.
+    NoInline = 14,
+}
+
+impl CommentContent {
+    /// Match annotations that must occupy the entire comment, apart from whitespace.
+    #[inline]
+    pub fn from_exact_annotation(bytes: &[u8]) -> Option<Self> {
+        // Both lexers have already skipped leading ASCII whitespace.
+        if !matches!(bytes, [b'@' | b'#', b'_', b'_', b'K' | b'N', ..] | [0x80..=0xff, ..]) {
+            return None;
+        }
+        match std::str::from_utf8(bytes).ok()?.trim().strip_prefix(['@', '#'])? {
+            "__KEY__" => Some(Self::PropertyKey),
+            "__NOINLINE__" => Some(Self::NoInline),
+            _ => None,
+        }
+    }
 }
 
 bitflags! {
@@ -337,6 +356,12 @@ impl Comment {
     #[inline]
     pub fn is_property_key_annotation(&self) -> bool {
         self.content == CommentContent::PropertyKey && self.is_leading()
+    }
+
+    /// Is a leading `/* @__NOINLINE__ */` or `/* #__NOINLINE__ */` annotation.
+    #[inline]
+    pub fn is_no_inline_annotation(&self) -> bool {
+        self.content == CommentContent::NoInline && self.is_leading()
     }
 
     /// Is webpack magic comment.

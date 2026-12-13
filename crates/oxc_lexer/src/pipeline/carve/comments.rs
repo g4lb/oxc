@@ -333,11 +333,8 @@ fn comment_content(bytes: &[u8], is_block: bool, legal: bool, cpu: impl Cpu) -> 
         return CommentContent::None;
     }
 
-    let rest = &bytes[start..];
-    if (rest.starts_with(b"@__KEY__") || rest.starts_with(b"#__KEY__") || !rest[0].is_ascii())
-        && is_property_key_annotation(bytes, cpu)
-    {
-        return CommentContent::PropertyKey;
+    if let Some(content) = CommentContent::from_exact_annotation(&bytes[start..]) {
+        return content;
     }
 
     match bytes[start] {
@@ -400,12 +397,6 @@ fn comment_content(bytes: &[u8], is_block: bool, legal: bool, cpu: impl Cpu) -> 
     }
 
     if legal { CommentContent::Legal } else { CommentContent::None }
-}
-
-#[cpu_multiversion]
-fn is_property_key_annotation(bytes: &[u8], _cpu: impl Cpu) -> bool {
-    std::str::from_utf8(bytes)
-        .is_ok_and(|source| matches!(source.trim().strip_prefix(['@', '#']), Some("__KEY__")))
 }
 
 #[cpu_multiversion]

@@ -1844,7 +1844,11 @@ impl<'a, 'b> SingleUseSubstituter<'a, 'b> {
                 self.visit_expr(&mut private_field_expr.object)?;
             }
             Expression::CallExpression(call_expr) => {
-                let keep_indirect = call_expr.callee.is_specific_id(self.search_for)
+                let is_target = call_expr.callee.is_specific_id(self.search_for);
+                if is_target && self.ctx.state.is_no_inline(call_expr.span) {
+                    return ControlFlow::Break(false);
+                }
+                let keep_indirect = is_target
                     && (Self::passes_this_when_called(self.replacement)
                         || (!call_expr.optional && self.replacement.is_specific_id("eval")));
                 self.visit_callee(&mut call_expr.callee, keep_indirect)?;

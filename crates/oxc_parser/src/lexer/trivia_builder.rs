@@ -282,7 +282,7 @@ impl<'a> TriviaBuilder<'a> {
         let mut comment = Comment::new(start, end, kind);
         let content_span = comment.content_span();
         let bytes = &source_text.as_bytes()[content_span.start as usize..content_span.end as usize];
-        comment.content = comment_content(bytes, false, has_legal_tag, content_span, source_text);
+        comment.content = comment_content(bytes, false, has_legal_tag);
 
         // This newly added comment may be preceded by a newline.
         // Use `saw_newline_for_comment` which tracks newlines since the last comment or token,
@@ -323,7 +323,7 @@ impl<'a> TriviaBuilder<'a> {
         let mut comment = Comment::new(start, end, kind);
         let content_span = comment.content_span();
         let bytes = &source_text.as_bytes()[content_span.start as usize..content_span.end as usize];
-        comment.content = comment_content(bytes, true, has_legal_tag, content_span, source_text);
+        comment.content = comment_content(bytes, true, has_legal_tag);
 
         // This newly added comment may be preceded by a newline.
         // Use `saw_newline_for_comment` which tracks newlines since the last comment or token,
@@ -525,6 +525,7 @@ impl<'a> TriviaBuilder<'a> {
                 | CommentContent::NoSideEffects
                 | CommentContent::NoSideEffectsNotApplied
                 | CommentContent::PropertyKey
+                | CommentContent::NoInline
         )
     }
 
@@ -550,16 +551,10 @@ impl<'a> TriviaBuilder<'a> {
 
 /// Work out what a comment is from its content.
 ///
-/// * `bytes` is the content of the comment, which `content_span` is the span of.
+/// * `bytes` is the content of the comment.
 /// * `has_legal_tag` is whether the comment contains `@license` or `@preserve`.
 #[inline]
-fn comment_content(
-    bytes: &[u8],
-    is_block: bool,
-    has_legal_tag: bool,
-    content_span: Span,
-    source_text: &str,
-) -> CommentContent {
+fn comment_content(bytes: &[u8], is_block: bool, has_legal_tag: bool) -> CommentContent {
     // Check first byte for quick routing
     match bytes.first() {
         // Empty comment
@@ -590,7 +585,7 @@ fn comment_content(
 
     // Most comments are prose. Only a few bytes can start an annotation.
     if ANNOTATION_START_TABLE[first_byte as usize]
-        && let Some(content) = annotation_content(bytes, start, content_span, source_text)
+        && let Some(content) = annotation_content(bytes, start)
     {
         return content;
     }
@@ -603,21 +598,13 @@ fn comment_content(
 /// Work out what a comment is, where `bytes[start]` is its first byte which is not whitespace,
 /// and that byte can start an annotation.
 ///
-/// `bytes` is the content of the comment, which `content_span` is the span of.
+/// `bytes` is the content of the comment.
 ///
 /// Returns `None` if the comment is not an annotation. It may still be a legal comment.
 #[inline(never)]
-fn annotation_content(
-    bytes: &[u8],
-    mut start: usize,
-    content_span: Span,
-    source_text: &str,
-) -> Option<CommentContent> {
-    let rest = &bytes[start..];
-    if (rest.starts_with(b"@__KEY__") || rest.starts_with(b"#__KEY__") || !rest[0].is_ascii())
-        && is_property_key_annotation(content_span.source_text(source_text))
-    {
-        return Some(CommentContent::PropertyKey);
+fn annotation_content(bytes: &[u8], mut start: usize) -> Option<CommentContent> {
+    if let Some(content) = CommentContent::from_exact_annotation(&bytes[start..]) {
+        return Some(content);
     }
 
     // Fast path: check first non-whitespace byte
@@ -711,11 +698,6 @@ static ANNOTATION_START_TABLE: [bool; 256] = {
     }
     table
 };
-
-#[inline]
-fn is_property_key_annotation(source: &str) -> bool {
-    matches!(source.trim().strip_prefix(['@', '#']), Some("__KEY__"))
-}
 
 fn is_coverage_ignore_file(source: &[u8]) -> bool {
     fn starts_with_directive(source: &[u8], directive: &[u8]) -> bool {
