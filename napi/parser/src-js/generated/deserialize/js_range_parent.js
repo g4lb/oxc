@@ -56,7 +56,7 @@ export function resetBuffer() {
 }
 
 function deserializeProgram(pos) {
-  var _25, _26, _27, _0;
+  var _0;
   let start = int32[pos >> 2],
     end = int32[(pos >> 2) + 1],
     program = (parent = {
@@ -71,17 +71,7 @@ function deserializeProgram(pos) {
     });
   program.hashbang =
     ((_0 = pos + 56),
-    int32[(_0 >> 2) + 4] === 0 && int32[(_0 >> 2) + 5] === 0
-      ? null
-      : ((_25 = _0),
-        {
-          type: "Hashbang",
-          value: deserializeStr(_25 + 16),
-          start: (_26 = int32[_25 >> 2]),
-          end: (_27 = int32[(_25 >> 2) + 1]),
-          range: [_26, _27],
-          parent,
-        }));
+    int32[(_0 >> 2) + 4] === 0 && int32[(_0 >> 2) + 5] === 0 ? null : deserializeHashbang(_0));
   let body = deserializeVecDirective(pos + 88);
   program.body = deserializeVecStatement(pos + 112, body);
   parent = null;
@@ -186,10 +176,16 @@ function deserializeExpression(pos) {
 }
 
 function deserializeIdentifierName(pos) {
-  let start, end;
+  let start,
+    end,
+    nameStrPos = int32[(pos >> 2) + 4],
+    nameStrLen = int32[(pos >> 2) + 6];
   return {
     type: "Identifier",
-    name: deserializeStr(pos + 16),
+    name:
+      nameStrPos >= lastNonAsciiCharEndPos
+        ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+        : deserializeStrSlow(nameStrPos, nameStrLen),
     start: (start = int32[pos >> 2]),
     end: (end = int32[(pos >> 2) + 1]),
     range: [start, end],
@@ -198,10 +194,16 @@ function deserializeIdentifierName(pos) {
 }
 
 function deserializeIdentifierReference(pos) {
-  let start, end;
+  let start,
+    end,
+    nameStrPos = int32[(pos >> 2) + 4],
+    nameStrLen = int32[(pos >> 2) + 6];
   return {
     type: "Identifier",
-    name: deserializeStr(pos + 16),
+    name:
+      nameStrPos >= lastNonAsciiCharEndPos
+        ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+        : deserializeStrSlow(nameStrPos, nameStrLen),
     start: (start = int32[pos >> 2]),
     end: (end = int32[(pos >> 2) + 1]),
     range: [start, end],
@@ -210,10 +212,16 @@ function deserializeIdentifierReference(pos) {
 }
 
 function deserializeBindingIdentifier(pos) {
-  let start, end;
+  let start,
+    end,
+    nameStrPos = int32[(pos >> 2) + 4],
+    nameStrLen = int32[(pos >> 2) + 6];
   return {
     type: "Identifier",
-    name: deserializeStr(pos + 16),
+    name:
+      nameStrPos >= lastNonAsciiCharEndPos
+        ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+        : deserializeStrSlow(nameStrPos, nameStrLen),
     start: (start = int32[pos >> 2]),
     end: (end = int32[(pos >> 2) + 1]),
     range: [start, end],
@@ -222,10 +230,16 @@ function deserializeBindingIdentifier(pos) {
 }
 
 function deserializeLabelIdentifier(pos) {
-  let start, end;
+  let start,
+    end,
+    nameStrPos = int32[(pos >> 2) + 4],
+    nameStrLen = int32[(pos >> 2) + 6];
   return {
     type: "Identifier",
-    name: deserializeStr(pos + 16),
+    name:
+      nameStrPos >= lastNonAsciiCharEndPos
+        ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+        : deserializeStrSlow(nameStrPos, nameStrLen),
     start: (start = int32[pos >> 2]),
     end: (end = int32[(pos >> 2) + 1]),
     range: [start, end],
@@ -603,7 +617,7 @@ function deserializeTaggedTemplateExpression(pos) {
 }
 
 function deserializeTemplateElement(pos) {
-  var _28, _1;
+  var _29, _1, _2, _3;
   let tail = uint8[pos + 12] === 1,
     start = int32[pos >> 2],
     end = int32[(pos >> 2) + 1];
@@ -611,9 +625,14 @@ function deserializeTemplateElement(pos) {
     type: "TemplateElement",
     value:
       ((_1 = pos + 16),
+      (_2 = int32[_1 >> 2]),
+      (_3 = int32[(_1 >> 2) + 2]),
       {
-        raw: deserializeStr(_1),
-        cooked: ((_28 = _1 + 16), uint8[_28 + 12] === 2 ? null : deserializeJSStr(_28)),
+        raw:
+          _2 >= lastNonAsciiCharEndPos
+            ? sourceTextLatin.substr(_2 - sourceStartPos, _3)
+            : deserializeStrSlow(_2, _3),
+        cooked: ((_29 = _1 + 16), uint8[_29 + 12] === 2 ? null : deserializeJSStr(_29)),
       }),
     tail,
     start,
@@ -1522,11 +1541,16 @@ function deserializeStatement(pos) {
 function deserializeDirective(pos) {
   let start,
     end,
+    directiveStrPos = int32[(pos >> 2) + 16],
+    directiveStrLen = int32[(pos >> 2) + 18],
     previousParent = parent,
     node = (parent = {
       type: "ExpressionStatement",
       expression: null,
-      directive: deserializeStr(pos + 64),
+      directive:
+        directiveStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(directiveStrPos - sourceStartPos, directiveStrLen)
+          : deserializeStrSlow(directiveStrPos, directiveStrLen),
       start: (start = int32[pos >> 2]),
       end: (end = int32[(pos >> 2) + 1]),
       range: [start, end],
@@ -1535,6 +1559,24 @@ function deserializeDirective(pos) {
   node.expression = deserializeStringLiteral(pos + 16);
   parent = previousParent;
   return node;
+}
+
+function deserializeHashbang(pos) {
+  let start,
+    end,
+    valueStrPos = int32[(pos >> 2) + 4],
+    valueStrLen = int32[(pos >> 2) + 6];
+  return {
+    type: "Hashbang",
+    value:
+      valueStrPos >= lastNonAsciiCharEndPos
+        ? sourceTextLatin.substr(valueStrPos - sourceStartPos, valueStrLen)
+        : deserializeStrSlow(valueStrPos, valueStrLen),
+    start: (start = int32[pos >> 2]),
+    end: (end = int32[(pos >> 2) + 1]),
+    range: [start, end],
+    parent,
+  };
 }
 
 function deserializeBlockStatement(pos) {
@@ -1666,7 +1708,7 @@ function deserializeExpressionStatement(pos) {
 }
 
 function deserializeIfStatement(pos) {
-  var _2;
+  var _4;
   let start,
     end,
     previousParent = parent,
@@ -1682,7 +1724,7 @@ function deserializeIfStatement(pos) {
     });
   node.test = deserializeExpression(pos + 16);
   node.consequent = deserializeStatement(pos + 32);
-  node.alternate = ((_2 = pos + 48), uint8[_2] === 255 ? null : deserializeStatement(_2));
+  node.alternate = ((_4 = pos + 48), uint8[_4] === 255 ? null : deserializeStatement(_4));
   parent = previousParent;
   return node;
 }
@@ -1726,7 +1768,7 @@ function deserializeWhileStatement(pos) {
 }
 
 function deserializeForStatement(pos) {
-  var _3;
+  var _5;
   let start,
     end,
     previousParent = parent,
@@ -1741,7 +1783,7 @@ function deserializeForStatement(pos) {
       range: [start, end],
       parent,
     });
-  node.init = ((_3 = pos + 16), uint8[_3] === 255 ? null : deserializeForStatementInit(_3));
+  node.init = ((_5 = pos + 16), uint8[_5] === 255 ? null : deserializeForStatementInit(_5));
   node.test = deserializeOptionExpression(pos + 32);
   node.update = deserializeOptionExpression(pos + 48);
   node.body = deserializeStatement(pos + 64);
@@ -2067,7 +2109,7 @@ function deserializeThrowStatement(pos) {
 }
 
 function deserializeTryStatement(pos) {
-  var _4, _5;
+  var _6, _7;
   let start,
     end,
     previousParent = parent,
@@ -2083,21 +2125,21 @@ function deserializeTryStatement(pos) {
     });
   node.block = deserializeBlockStatement(int32[(pos >> 2) + 4]);
   node.handler =
-    ((_4 = pos + 24),
-    int32[_4 >> 2] === 0 && int32[(_4 >> 2) + 1] === 0
+    ((_6 = pos + 24),
+    int32[_6 >> 2] === 0 && int32[(_6 >> 2) + 1] === 0
       ? null
-      : deserializeCatchClause(int32[_4 >> 2]));
+      : deserializeCatchClause(int32[_6 >> 2]));
   node.finalizer =
-    ((_5 = pos + 32),
-    int32[_5 >> 2] === 0 && int32[(_5 >> 2) + 1] === 0
+    ((_7 = pos + 32),
+    int32[_7 >> 2] === 0 && int32[(_7 >> 2) + 1] === 0
       ? null
-      : deserializeBlockStatement(int32[_5 >> 2]));
+      : deserializeBlockStatement(int32[_7 >> 2]));
   parent = previousParent;
   return node;
 }
 
 function deserializeCatchClause(pos) {
-  var _6;
+  var _8;
   let start,
     end,
     previousParent = parent,
@@ -2111,12 +2153,12 @@ function deserializeCatchClause(pos) {
       parent,
     });
   node.param =
-    ((_6 = pos + 16),
-    uint8[_6 + 16] === 255
+    ((_8 = pos + 16),
+    uint8[_8 + 16] === 255
       ? null
       : (function deserializeCatchParameter(pos) {
           return deserializeBindingPattern(pos + 16);
-        })(_6));
+        })(_8));
   node.body = deserializeBlockStatement(int32[(pos >> 2) + 14]);
   parent = previousParent;
   return node;
@@ -2269,7 +2311,7 @@ function deserializeBindingRestElement(pos) {
 }
 
 function deserializeFunction(pos) {
-  var _7;
+  var _9;
   let start,
     end,
     previousParent = parent,
@@ -2290,10 +2332,10 @@ function deserializeFunction(pos) {
   node.id = deserializeOptionBindingIdentifier(pos + 16);
   node.params = params;
   node.body =
-    ((_7 = pos + 80),
-    int32[_7 >> 2] === 0 && int32[(_7 >> 2) + 1] === 0
+    ((_9 = pos + 80),
+    int32[_9 >> 2] === 0 && int32[(_9 >> 2) + 1] === 0
       ? null
-      : deserializeFunctionBody(int32[_7 >> 2]));
+      : deserializeFunctionBody(int32[_9 >> 2]));
   parent = previousParent;
   return node;
 }
@@ -2678,10 +2720,16 @@ function deserializeMethodDefinitionKind(pos) {
 }
 
 function deserializePrivateIdentifier(pos) {
-  let start, end;
+  let start,
+    end,
+    nameStrPos = int32[(pos >> 2) + 4],
+    nameStrLen = int32[(pos >> 2) + 6];
   return {
     type: "PrivateIdentifier",
-    name: deserializeStr(pos + 16),
+    name:
+      nameStrPos >= lastNonAsciiCharEndPos
+        ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+        : deserializeStrSlow(nameStrPos, nameStrLen),
     start: (start = int32[pos >> 2]),
     end: (end = int32[(pos >> 2) + 1]),
     range: [start, end],
@@ -2761,7 +2809,7 @@ function deserializeImportExpression(pos) {
 }
 
 function deserializeImportDeclaration(pos) {
-  var _8;
+  var _10;
   let start,
     end,
     previousParent = parent,
@@ -2777,10 +2825,10 @@ function deserializeImportDeclaration(pos) {
       parent,
     }),
     specifiers =
-      ((_8 = pos + 16),
-      int32[_8 >> 2] === 0 && int32[(_8 >> 2) + 1] === 0
+      ((_10 = pos + 16),
+      int32[_10 >> 2] === 0 && int32[(_10 >> 2) + 1] === 0
         ? null
-        : deserializeVecImportDeclarationSpecifier(_8));
+        : deserializeVecImportDeclarationSpecifier(_10));
   specifiers === null && (specifiers = []);
   let withClause = deserializeOptionBoxWithClause(pos + 88);
   node.specifiers = specifiers;
@@ -2980,7 +3028,7 @@ function deserializeExportDefaultDeclaration(pos) {
 }
 
 function deserializeExportAllDeclaration(pos) {
-  var _9;
+  var _11;
   let start,
     end,
     previousParent = parent,
@@ -2995,7 +3043,7 @@ function deserializeExportAllDeclaration(pos) {
       parent,
     }),
     withClause = deserializeOptionBoxWithClause(pos + 120);
-  node.exported = ((_9 = pos + 16), uint8[_9] === 255 ? null : deserializeModuleExportName(_9));
+  node.exported = ((_11 = pos + 16), uint8[_11] === 255 ? null : deserializeModuleExportName(_11));
   node.source = deserializeStringLiteral(pos + 72);
   node.attributes = withClause === null ? [] : withClause.attributes;
   parent = previousParent;
@@ -3208,10 +3256,15 @@ function deserializeNumericLiteral(pos) {
 
 function deserializeStringLiteral(pos) {
   let start = int32[pos >> 2],
-    end = int32[(pos >> 2) + 1];
+    end = int32[(pos >> 2) + 1],
+    valueStrPos = int32[(pos >> 2) + 4],
+    valueStrLen = int32[(pos >> 2) + 6];
   return {
     type: "Literal",
-    value: deserializeJSStr(pos + 16),
+    value:
+      valueStrPos >= lastNonAsciiCharEndPos
+        ? sourceTextLatin.substr(valueStrPos - sourceStartPos, valueStrLen)
+        : deserializeJSStrSlow(pos + 16, valueStrPos, valueStrLen),
     raw:
       int32[(pos >> 2) + 8] === 0 && int32[(pos >> 2) + 9] === 0
         ? null
@@ -3243,7 +3296,7 @@ function deserializeBigIntLiteral(pos) {
 }
 
 function deserializeRegExpLiteral(pos) {
-  var _10;
+  var _12, _13, _14;
   let start = int32[pos >> 2],
     end = int32[(pos >> 2) + 1],
     previousParent = parent,
@@ -3261,10 +3314,15 @@ function deserializeRegExpLiteral(pos) {
       parent,
     }),
     regex =
-      ((_10 = pos + 16),
+      ((_12 = pos + 16),
+      (_13 = int32[_12 >> 2]),
+      (_14 = int32[(_12 >> 2) + 2]),
       {
-        pattern: deserializeStr(_10),
-        flags: deserializeRegExpFlags(_10 + 24),
+        pattern:
+          _13 >= lastNonAsciiCharEndPos
+            ? sourceTextLatin.substr(_13 - sourceStartPos, _14)
+            : deserializeStrSlow(_13, _14),
+        flags: deserializeRegExpFlags(_12 + 24),
       }),
     value = null;
   try {
@@ -3292,7 +3350,7 @@ function deserializeRegExpFlags(pos) {
 }
 
 function deserializeJSXElement(pos) {
-  var _11;
+  var _15;
   let start,
     end,
     previousParent = parent,
@@ -3307,10 +3365,10 @@ function deserializeJSXElement(pos) {
       parent,
     }),
     closingElement =
-      ((_11 = pos + 48),
-      int32[_11 >> 2] === 0 && int32[(_11 >> 2) + 1] === 0
+      ((_15 = pos + 48),
+      int32[_15 >> 2] === 0 && int32[(_15 >> 2) + 1] === 0
         ? null
-        : deserializeJSXClosingElement(int32[_11 >> 2])),
+        : deserializeJSXClosingElement(int32[_15 >> 2])),
     openingElement = deserializeJSXOpeningElement(int32[(pos >> 2) + 4]);
   closingElement === null && (openingElement.selfClosing = true);
   node.openingElement = openingElement;
@@ -3358,7 +3416,7 @@ function deserializeJSXClosingElement(pos) {
 }
 
 function deserializeJSXFragment(pos) {
-  var _12, _13, _14, _15, _16, _17;
+  var _16, _17, _18, _19, _20, _21;
   let start,
     end,
     previousParent = parent,
@@ -3373,24 +3431,24 @@ function deserializeJSXFragment(pos) {
       parent,
     });
   node.openingFragment =
-    ((_12 = pos + 16),
+    ((_16 = pos + 16),
     {
       type: "JSXOpeningFragment",
       attributes: [],
       selfClosing: false,
-      start: (_13 = int32[_12 >> 2]),
-      end: (_14 = int32[(_12 >> 2) + 1]),
-      range: [_13, _14],
+      start: (_17 = int32[_16 >> 2]),
+      end: (_18 = int32[(_16 >> 2) + 1]),
+      range: [_17, _18],
       parent,
     });
   node.children = deserializeVecJSXChild(pos + 32);
   node.closingFragment =
-    ((_15 = pos + 56),
+    ((_19 = pos + 56),
     {
       type: "JSXClosingFragment",
-      start: (_16 = int32[_15 >> 2]),
-      end: (_17 = int32[(_15 >> 2) + 1]),
-      range: [_16, _17],
+      start: (_20 = int32[_19 >> 2]),
+      end: (_21 = int32[(_19 >> 2) + 1]),
+      range: [_20, _21],
       parent,
     });
   parent = previousParent;
@@ -3638,7 +3696,7 @@ function deserializeJSXAttributeItem(pos) {
 }
 
 function deserializeJSXAttribute(pos) {
-  var _18;
+  var _22;
   let start,
     end,
     previousParent = parent,
@@ -3652,7 +3710,7 @@ function deserializeJSXAttribute(pos) {
       parent,
     });
   node.name = deserializeJSXAttributeName(pos + 16);
-  node.value = ((_18 = pos + 32), uint8[_18] === 255 ? null : deserializeJSXAttributeValue(_18));
+  node.value = ((_22 = pos + 32), uint8[_22] === 255 ? null : deserializeJSXAttributeValue(_22));
   parent = previousParent;
   return node;
 }
@@ -3705,10 +3763,16 @@ function deserializeJSXAttributeValue(pos) {
 }
 
 function deserializeJSXIdentifier(pos) {
-  let start, end;
+  let start,
+    end,
+    nameStrPos = int32[(pos >> 2) + 4],
+    nameStrLen = int32[(pos >> 2) + 6];
   return {
     type: "JSXIdentifier",
-    name: deserializeStr(pos + 16),
+    name:
+      nameStrPos >= lastNonAsciiCharEndPos
+        ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+        : deserializeStrSlow(nameStrPos, nameStrLen),
     start: (start = int32[pos >> 2]),
     end: (end = int32[(pos >> 2) + 1]),
     range: [start, end],
@@ -3754,10 +3818,15 @@ function deserializeJSXSpreadChild(pos) {
 
 function deserializeJSXText(pos) {
   let start = int32[pos >> 2],
-    end = int32[(pos >> 2) + 1];
+    end = int32[(pos >> 2) + 1],
+    valueStrPos = int32[(pos >> 2) + 4],
+    valueStrLen = int32[(pos >> 2) + 6];
   return {
     type: "JSXText",
-    value: deserializeStr(pos + 16),
+    value:
+      valueStrPos >= lastNonAsciiCharEndPos
+        ? sourceTextLatin.substr(valueStrPos - sourceStartPos, valueStrLen)
+        : deserializeStrSlow(valueStrPos, valueStrLen),
     raw:
       int32[(pos >> 2) + 8] === 0 && int32[(pos >> 2) + 9] === 0
         ? null
@@ -4789,11 +4858,16 @@ function deserializeTSConstructSignatureDeclaration(pos) {
 function deserializeTSIndexSignatureName(pos) {
   let start,
     end,
+    nameStrPos = int32[(pos >> 2) + 4],
+    nameStrLen = int32[(pos >> 2) + 6],
     previousParent = parent,
     node = (parent = {
       type: "Identifier",
       decorators: [],
-      name: deserializeStr(pos + 16),
+      name:
+        nameStrPos >= lastNonAsciiCharEndPos
+          ? sourceTextLatin.substr(nameStrPos - sourceStartPos, nameStrLen)
+          : deserializeStrSlow(nameStrPos, nameStrLen),
       optional: false,
       typeAnnotation: null,
       start: (start = int32[pos >> 2]),
@@ -4898,17 +4972,17 @@ function deserializeTSTypePredicateName(pos) {
 }
 
 function deserializeTSExternalModuleDeclaration(pos) {
-  var _19;
+  var _23;
   let start = int32[pos >> 2],
     end = int32[(pos >> 2) + 1],
     declare = uint8[pos + 80] === 1,
     previousParent = parent,
     withClause = deserializeOptionBoxWithClause(pos + 64),
     body =
-      ((_19 = pos + 72),
-      int32[_19 >> 2] === 0 && int32[(_19 >> 2) + 1] === 0
+      ((_23 = pos + 72),
+      int32[_23 >> 2] === 0 && int32[(_23 >> 2) + 1] === 0
         ? null
-        : deserializeTSModuleBlock(int32[_19 >> 2])),
+        : deserializeTSModuleBlock(int32[_23 >> 2])),
     node = (parent = {
       type: "TSModuleDeclaration",
       id: null,
@@ -5150,7 +5224,7 @@ function deserializeTSTypeQueryExprName(pos) {
 }
 
 function deserializeTSImportType(pos) {
-  var _20, _21;
+  var _24, _25;
   let start,
     end,
     previousParent = parent,
@@ -5167,12 +5241,12 @@ function deserializeTSImportType(pos) {
     });
   node.source = deserializeStringLiteral(pos + 16);
   node.options =
-    ((_20 = pos + 64),
-    int32[_20 >> 2] === 0 && int32[(_20 >> 2) + 1] === 0
+    ((_24 = pos + 64),
+    int32[_24 >> 2] === 0 && int32[(_24 >> 2) + 1] === 0
       ? null
-      : deserializeObjectExpression(int32[_20 >> 2]));
+      : deserializeObjectExpression(int32[_24 >> 2]));
   node.qualifier =
-    ((_21 = pos + 72), uint8[_21] === 2 ? null : deserializeTSImportTypeQualifier(_21));
+    ((_25 = pos + 72), uint8[_25] === 2 ? null : deserializeTSImportTypeQualifier(_25));
   node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 88);
   parent = previousParent;
   return node;
@@ -5620,9 +5694,15 @@ function deserializeSpan(pos) {
 }
 
 function deserializeNameSpan(pos) {
-  let start, end;
+  let start,
+    end,
+    valueStrPos = int32[(pos >> 2) + 2],
+    valueStrLen = int32[(pos >> 2) + 4];
   return {
-    value: deserializeStr(pos + 8),
+    value:
+      valueStrPos >= lastNonAsciiCharEndPos
+        ? sourceTextLatin.substr(valueStrPos - sourceStartPos, valueStrLen)
+        : deserializeStrSlow(valueStrPos, valueStrLen),
     start: (start = int32[pos >> 2]),
     end: (end = int32[(pos >> 2) + 1]),
     range: [start, end],
@@ -5680,12 +5760,12 @@ function deserializeImportImportName(pos) {
 }
 
 function deserializeExportEntry(pos) {
-  var _22;
+  var _26;
   let start, end;
   return {
     moduleRequest:
-      ((_22 = pos + 16),
-      int32[(_22 >> 2) + 2] === 0 && int32[(_22 >> 2) + 3] === 0 ? null : deserializeNameSpan(_22)),
+      ((_26 = pos + 16),
+      int32[(_26 >> 2) + 2] === 0 && int32[(_26 >> 2) + 3] === 0 ? null : deserializeNameSpan(_26)),
     importName: deserializeExportImportName(pos + 40),
     exportName: deserializeExportExportName(pos + 72),
     localName: deserializeExportLocalName(pos + 104),
@@ -5957,39 +6037,49 @@ function deserializeUpdateOperator(pos) {
 }
 
 function deserializeRawTransferData(pos) {
-  var _23;
+  var _27;
   return {
     program: deserializeProgram(pos),
     comments: deserializeVecComment(pos + 144),
     module:
-      ((_23 = pos + 168),
+      ((_27 = pos + 168),
       {
-        hasModuleSyntax: uint8[_23 + 96] === 1,
-        staticImports: deserializeVecStaticImport(_23),
-        staticExports: deserializeVecStaticExport(_23 + 24),
-        dynamicImports: deserializeVecDynamicImport(_23 + 48),
-        importMetas: deserializeVecSpan(_23 + 72),
+        hasModuleSyntax: uint8[_27 + 96] === 1,
+        staticImports: deserializeVecStaticImport(_27),
+        staticExports: deserializeVecStaticExport(_27 + 24),
+        dynamicImports: deserializeVecDynamicImport(_27 + 48),
+        importMetas: deserializeVecSpan(_27 + 72),
       }),
     errors: deserializeVecError(pos + 272),
   };
 }
 
 function deserializeError(pos) {
-  var _29, _24;
+  var _30, _28;
+  let messageStrPos = int32[pos >> 2],
+    messageStrLen = int32[(pos >> 2) + 2],
+    codeframeStrPos = int32[(pos >> 2) + 14],
+    codeframeStrLen = int32[(pos >> 2) + 16];
   return {
     severity: deserializeErrorSeverity(pos + 80),
-    message: deserializeStr(pos),
+    message:
+      messageStrPos >= lastNonAsciiCharEndPos
+        ? sourceTextLatin.substr(messageStrPos - sourceStartPos, messageStrLen)
+        : deserializeStrSlow(messageStrPos, messageStrLen),
     labels: deserializeVecErrorLabel(pos + 16),
     helpMessage: deserializeOptionStr(pos + 40),
-    codeframe: deserializeStr(pos + 56),
+    codeframe:
+      codeframeStrPos >= lastNonAsciiCharEndPos
+        ? sourceTextLatin.substr(codeframeStrPos - sourceStartPos, codeframeStrLen)
+        : deserializeStrSlow(codeframeStrPos, codeframeStrLen),
     code:
-      ((_24 = pos + 72),
-      int32[_24 >> 2] === 0 && int32[(_24 >> 2) + 1] === 0
+      ((_28 = pos + 72),
+      int32[_28 >> 2] === 0 && int32[(_28 >> 2) + 1] === 0
         ? null
-        : ((_29 = int32[_24 >> 2]),
+        : ((_30 = int32[_28 >> 2]),
           {
-            scope: deserializeOptionStr(_29),
-            name: deserializeOptionStr(_29 + 16),
+            scope: deserializeOptionStr(_30),
+            name: deserializeOptionStr(_30 + 16),
           })),
   };
 }
@@ -6038,13 +6128,7 @@ function deserializeStaticExport(pos) {
   };
 }
 
-function deserializeStr(pos) {
-  let pos32 = pos >> 2,
-    len = int32[pos32 + 2];
-  pos = int32[pos32];
-  // String which starts at or after end of last non-ASCII character in source text
-  // is within source text, and all ASCII. So slice it from `sourceTextLatin`.
-  if (pos >= lastNonAsciiCharEndPos) return sourceTextLatin.substr(pos - sourceStartPos, len);
+function deserializeStrSlow(pos, len) {
   let end = pos + len,
     isInSourceRegion = pos >= sourceStartPos;
   if (isInSourceRegion && end <= firstNonAsciiPos)
@@ -6070,6 +6154,16 @@ function deserializeStr(pos) {
   }
   // Call `fromCharCode` with temp array
   return fromCharCode.apply(null, arr);
+}
+
+function deserializeStr(pos) {
+  let pos32 = pos >> 2,
+    len = int32[pos32 + 2];
+  pos = int32[pos32];
+  // String which starts at or after end of last non-ASCII character in source text
+  // is within source text, and all ASCII. So slice it from `sourceTextLatin`.
+  if (pos >= lastNonAsciiCharEndPos) return sourceTextLatin.substr(pos - sourceStartPos, len);
+  return deserializeStrSlow(pos, len);
 }
 
 function deserializeVecComment(pos) {
@@ -6175,8 +6269,8 @@ function deserializeOptionBoxTSTypeParameterInstantiation(pos) {
     : deserializeTSTypeParameterInstantiation(int32[pos >> 2]);
 }
 
-function deserializeJSStr(pos) {
-  if (uint8[pos + 12] === 0) return deserializeStr(pos);
+function deserializeJSStrSlow(pos, strPos, strLen) {
+  if (uint8[pos + 12] === 0) return deserializeStrSlow(strPos, strLen);
   let buffer = uint8,
     pos32 = pos >> 2,
     len = int32[pos32 + 2];
@@ -6201,6 +6295,16 @@ function deserializeJSStr(pos) {
     out += String.fromCodePoint(codePoint);
   }
   return out;
+}
+
+function deserializeJSStr(pos) {
+  let pos32 = pos >> 2,
+    strPos = int32[pos32],
+    len = int32[pos32 + 2];
+  // String which starts at or after end of last non-ASCII character in source text
+  // is within source text, and all ASCII. So slice it from `sourceTextLatin`.
+  if (strPos >= lastNonAsciiCharEndPos) return sourceTextLatin.substr(strPos - sourceStartPos, len);
+  return deserializeJSStrSlow(pos, strPos, len);
 }
 
 function deserializeVecArgument(pos) {
