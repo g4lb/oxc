@@ -241,6 +241,10 @@ impl<'a> PeepholeOptimizations {
         if let (Expression::CallExpression(consequent), Expression::CallExpression(alternate)) =
             (&mut expr.consequent, &mut expr.alternate)
         {
+            let no_inline = ctx.state.is_no_inline(consequent.span);
+            if no_inline != ctx.state.is_no_inline(alternate.span) {
+                return None;
+            }
             // `a ? b() : b()` is handled later
             if !consequent.arguments.is_empty() &&
                 consequent.arguments.len() == alternate.arguments.len()
@@ -257,6 +261,7 @@ impl<'a> PeepholeOptimizations {
                     .skip(1)
                     .all(|(a, b)| a.content_eq(b))
             {
+                let call_span = if no_inline { consequent.span } else { expr.span };
                 // `a ? b(...c) : b(...e)` -> `b(...a ? c : e)``
                 if matches!(consequent.arguments[0], Argument::SpreadElement(_))
                     && matches!(alternate.arguments[0], Argument::SpreadElement(_))
@@ -287,7 +292,7 @@ impl<'a> PeepholeOptimizations {
                         ctx,
                     );
                     return Some(Expression::new_call_expression(
-                        expr.span, callee, None, args, false, ctx,
+                        call_span, callee, None, args, false, ctx,
                     ));
                 }
                 // `a ? b(c) : b(e)` -> `b(a ? c : e)`
@@ -310,7 +315,7 @@ impl<'a> PeepholeOptimizations {
                     );
                     args[0] = Argument::from(cond_expr);
                     return Some(Expression::new_call_expression(
-                        expr.span, callee, None, args, false, ctx,
+                        call_span, callee, None, args, false, ctx,
                     ));
                 }
             }
