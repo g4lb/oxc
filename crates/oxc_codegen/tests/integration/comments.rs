@@ -1168,11 +1168,18 @@ fn test_block_comment_line_terminators() {
 fn test_no_inline_annotations() {
     use oxc_codegen::{CodegenOptions, CommentOptions};
 
+    let arrow = "const fn = () => /* @__NOINLINE__ */ ({ method() {} }).method();";
+    test_idempotency(arrow);
     let options = CodegenOptions {
         minify: true,
         comments: CommentOptions { normal: false, ..CommentOptions::default() },
         ..CodegenOptions::default()
     };
+    crate::tester::test_options(
+        arrow,
+        "const fn=()=>/* @__NOINLINE__ */({method(){}}).method();",
+        options.clone(),
+    );
     crate::tester::test_options(
         "function f() { return (// #__NOINLINE__\ng()) }",
         "function f(){return/* @__NOINLINE__ */g()}",
