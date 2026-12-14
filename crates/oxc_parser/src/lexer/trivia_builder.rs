@@ -602,34 +602,29 @@ fn comment_content(bytes: &[u8], is_block: bool, has_legal_tag: bool) -> Comment
 ///
 /// Returns `None` if the comment is not an annotation. It may still be a legal comment.
 #[inline(never)]
-fn annotation_content(bytes: &[u8], mut start: usize) -> Option<CommentContent> {
-    if let Some(content) = CommentContent::from_exact_annotation(&bytes[start..]) {
-        return Some(content);
-    }
-
+fn annotation_content(bytes: &[u8], start: usize) -> Option<CommentContent> {
     // Fast path: check first non-whitespace byte
-    match bytes[start] {
-        b'@' => {
-            start += 1;
-            if start >= bytes.len() {
-                return Some(CommentContent::None);
+    match &bytes[start..] {
+        [b'@' | b'#', b'_', b'_', name @ ..] => {
+            if name.starts_with(b"PURE__") {
+                return Some(CommentContent::PureNotApplied);
             }
-
+            if name.starts_with(b"NO_SIDE_EFFECTS__") {
+                return Some(CommentContent::NoSideEffectsNotApplied);
+            }
+        }
+        [0x80..=0xff, ..] => {}
+        [b'@', rest @ ..] => {
             // Check for @vite, @license, @preserve
-            if bytes[start..].starts_with(b"vite") {
+            if rest.starts_with(b"vite") {
                 return Some(CommentContent::Vite);
             }
-            if bytes[start..].starts_with(b"license") || bytes[start..].starts_with(b"preserve") {
+            if rest.starts_with(b"license") || rest.starts_with(b"preserve") {
                 return Some(CommentContent::Legal);
             }
-
-            // Continue to check for __PURE__ or __NO_SIDE_EFFECTS__ after @
+            return None;
         }
-        b'#' => {
-            start += 1;
-            // Continue to check for __PURE__ or __NO_SIDE_EFFECTS__ after #
-        }
-        b'w' => {
+        [b'w', ..] => {
             // Check for webpack comments
             if bytes[start..].starts_with(b"webpack")
                 && start + 7 < bytes.len()
@@ -637,9 +632,9 @@ fn annotation_content(bytes: &[u8], mut start: usize) -> Option<CommentContent> 
             {
                 return Some(CommentContent::Webpack);
             }
-            // Fall through to check for coverage ignore patterns
+            return None;
         }
-        b't' => {
+        [b't', ..] => {
             // Check for turbopack comments
             if bytes[start..].starts_with(b"turbopack")
                 && start + 9 < bytes.len()
@@ -647,9 +642,9 @@ fn annotation_content(bytes: &[u8], mut start: usize) -> Option<CommentContent> 
             {
                 return Some(CommentContent::Turbopack);
             }
-            // Fall through to check for coverage ignore patterns
+            return None;
         }
-        b'v' | b'c' | b'n' | b'i' => {
+        [b'v' | b'c' | b'n' | b'i', ..] => {
             // Check coverage ignore patterns: "v8 ignore", "c8 ignore", "node:coverage", "istanbul ignore"
             let rest = &bytes[start..];
             if rest.starts_with(b"v8 ignore")
@@ -663,24 +658,17 @@ fn annotation_content(bytes: &[u8], mut start: usize) -> Option<CommentContent> 
                     CommentContent::CoverageIgnore
                 });
             }
-            // Fall through to check license/preserve
+            return None;
         }
         // Not an annotation
         _ => return None,
     }
 
-    // Check for __PURE__ or __NO_SIDE_EFFECTS__ after @ or #
-    if start < bytes.len() && bytes[start..].starts_with(b"__") {
-        let rest = &bytes[start + 2..];
-        if rest.starts_with(b"PURE__") {
-            return Some(CommentContent::PureNotApplied);
-        } else if rest.starts_with(b"NO_SIDE_EFFECTS__") {
-            return Some(CommentContent::NoSideEffectsNotApplied);
-        }
+    match std::str::from_utf8(&bytes[start..]).ok()?.trim().strip_prefix(['@', '#'])? {
+        "__KEY__" => Some(CommentContent::PropertyKey),
+        "__NOINLINE__" => Some(CommentContent::NoInline),
+        _ => None,
     }
-
-    // Not an annotation
-    None
 }
 
 /// Bytes which can be the first byte of a comment, after whitespace, where the comment is

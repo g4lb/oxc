@@ -333,43 +333,45 @@ fn comment_content(bytes: &[u8], is_block: bool, legal: bool, cpu: impl Cpu) -> 
         return CommentContent::None;
     }
 
-    if let Some(content) = CommentContent::from_exact_annotation(&bytes[start..]) {
-        return content;
-    }
-
-    match bytes[start] {
-        b'@' => {
-            start += 1;
-            if start >= bytes.len() {
-                return CommentContent::None;
+    let fallback = if legal { CommentContent::Legal } else { CommentContent::None };
+    match &bytes[start..] {
+        [b'@' | b'#', b'_', b'_', name @ ..] => {
+            if name.starts_with(b"PURE__") {
+                return CommentContent::Pure;
             }
-            if bytes[start..].starts_with(b"vite") {
-                return CommentContent::Vite;
-            }
-            if bytes[start..].starts_with(b"license") || bytes[start..].starts_with(b"preserve") {
-                return CommentContent::Legal;
+            if name.starts_with(b"NO_SIDE_EFFECTS__") {
+                return CommentContent::NoSideEffects;
             }
         }
-        b'#' => start += 1,
-        b'w' => {
+        [0x80..=0xff, ..] => {}
+        [b'@', rest @ ..] => {
+            if rest.starts_with(b"vite") {
+                return CommentContent::Vite;
+            }
+            if rest.starts_with(b"license") || rest.starts_with(b"preserve") {
+                return CommentContent::Legal;
+            }
+            return fallback;
+        }
+        [b'w', ..] => {
             if bytes[start..].starts_with(b"webpack")
                 && start + 7 < bytes.len()
                 && bytes[start + 7].is_ascii_uppercase()
             {
                 return CommentContent::Webpack;
             }
-            return if legal { CommentContent::Legal } else { CommentContent::None };
+            return fallback;
         }
-        b't' => {
+        [b't', ..] => {
             if bytes[start..].starts_with(b"turbopack")
                 && start + 9 < bytes.len()
                 && bytes[start + 9].is_ascii_uppercase()
             {
                 return CommentContent::Turbopack;
             }
-            return if legal { CommentContent::Legal } else { CommentContent::None };
+            return fallback;
         }
-        b'v' | b'c' | b'n' | b'i' => {
+        [b'v' | b'c' | b'n' | b'i', ..] => {
             let rest = &bytes[start..];
             if rest.starts_with(b"v8 ignore")
                 || rest.starts_with(b"c8 ignore")
@@ -382,21 +384,17 @@ fn comment_content(bytes: &[u8], is_block: bool, legal: bool, cpu: impl Cpu) -> 
                     CommentContent::CoverageIgnore
                 };
             }
-            return if legal { CommentContent::Legal } else { CommentContent::None };
+            return fallback;
         }
-        _ => return if legal { CommentContent::Legal } else { CommentContent::None },
+        _ => return fallback,
     }
 
-    if start < bytes.len() && bytes[start..].starts_with(b"__") {
-        let rest = &bytes[start + 2..];
-        if rest.starts_with(b"PURE__") {
-            return CommentContent::Pure;
-        } else if rest.starts_with(b"NO_SIDE_EFFECTS__") {
-            return CommentContent::NoSideEffects;
-        }
+    let Ok(source) = std::str::from_utf8(&bytes[start..]) else { return fallback };
+    match source.trim().strip_prefix(['@', '#']) {
+        Some("__KEY__") => CommentContent::PropertyKey,
+        Some("__NOINLINE__") => CommentContent::NoInline,
+        _ => fallback,
     }
-
-    if legal { CommentContent::Legal } else { CommentContent::None }
 }
 
 #[cpu_multiversion]
@@ -557,7 +555,7 @@ mod tests {
     }
 
     #[test_cpus]
-    fn property_key_annotation(cpu: impl Cpu) {
+    fn compiler_annotations(cpu: impl Cpu) {
         for source in [
             b"@__KEY__".as_slice(),
             b" #__KEY__ ",
@@ -567,11 +565,37 @@ mod tests {
             assert_eq!(comment_content(source, true, false, cpu), CommentContent::PropertyKey);
         }
 
-        for source in
-            [b"__KEY__".as_slice(), b"@ __KEY__", b"@__key__", b"@__KEY___", b"@__KEY__ extra"]
-        {
+        for source in [
+            b"@__NOINLINE__".as_slice(),
+            b" #__NOINLINE__ ",
+            "\u{a0}@__NOINLINE__\u{a0}".as_bytes(),
+        ] {
+            assert_eq!(comment_content(source, true, false, cpu), CommentContent::NoInline);
+        }
+
+        for source in [
+            b"__KEY__".as_slice(),
+            b"@ __KEY__",
+            b"@__key__",
+            b"@__KEY___",
+            b"@__KEY__ extra",
+            b"__NOINLINE__",
+            b"@ __NOINLINE__",
+            b"@__noinline__",
+            b"#__NOINLINE__ extra",
+        ] {
             assert_eq!(comment_content(source, true, false, cpu), CommentContent::None);
         }
+
+        assert_eq!(comment_content(b"@__PURE__ extra", true, false, cpu), CommentContent::Pure);
+        assert_eq!(
+            comment_content(b"#__NO_SIDE_EFFECTS__ extra", true, false, cpu),
+            CommentContent::NoSideEffects
+        );
+        assert_eq!(
+            comment_content(b"#__NOINLINE__ @license", true, true, cpu),
+            CommentContent::Legal
+        );
     }
 
     #[test_cpus]

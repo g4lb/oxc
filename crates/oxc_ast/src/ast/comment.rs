@@ -126,22 +126,6 @@ pub enum CommentContent {
     NoInline = 14,
 }
 
-impl CommentContent {
-    /// Match annotations that must occupy the entire comment, apart from whitespace.
-    #[inline]
-    pub fn from_exact_annotation(bytes: &[u8]) -> Option<Self> {
-        // Both lexers have already skipped leading ASCII whitespace.
-        if !matches!(bytes, [b'@' | b'#', b'_', b'_', b'K' | b'N', ..] | [0x80..=0xff, ..]) {
-            return None;
-        }
-        match std::str::from_utf8(bytes).ok()?.trim().strip_prefix(['@', '#'])? {
-            "__KEY__" => Some(Self::PropertyKey),
-            "__NOINLINE__" => Some(Self::NoInline),
-            _ => None,
-        }
-    }
-}
-
 bitflags! {
     /// State of newlines around a comment.
     #[ast]
